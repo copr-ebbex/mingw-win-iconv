@@ -4,7 +4,7 @@
 
 Name:      mingw-win-iconv
 Version:   0.0.3
-Release:   4%{?dist}
+Release:   5%{?dist}
 Summary:   Iconv implementation using Win32 API
 
 License:   Public Domain
@@ -82,6 +82,9 @@ rm -rf $RPM_BUILD_ROOT%{_mingw32_bindir}/*.exe
 
 
 %changelog
+* Fri Jan 13 2012 Fedora Release Engineering <rel-eng@lists.fedoraproject.org> - 0.0.3-5
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_17_Mass_Rebuild
+
 * Wed Jul 06 2011 Kalev Lember <kalevlember@gmail.com> - 0.0.3-4
 - Rename the shared library to iconv.dll instead of hacking up the
   import library

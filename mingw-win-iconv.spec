@@ -5,7 +5,7 @@
 
 Name:          mingw-win-iconv
 Version:       0.0.3
-Release:       7%{?dist}
+Release:       8%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
@@ -115,6 +115,9 @@ rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Fri Jul 20 2012 Fedora Release Engineering <rel-eng@lists.fedoraproject.org> - 0.0.3-8
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_18_Mass_Rebuild
+
 * Sat Mar 10 2012 Erik van Pienbroek <epienbro@fedoraproject.org> - 0.0-3-7
 - Added win64 support
 

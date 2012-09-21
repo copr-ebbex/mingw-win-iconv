@@ -1,19 +1,14 @@
 %?mingw_package_header
 
-%global mingw_build_win32 1
-%global mingw_build_win64 1
-
 Name:          mingw-win-iconv
-Version:       0.0.3
-Release:       8%{?dist}
+Version:       0.0.4
+Release:       1%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
 Group:         Development/Libraries
 URL:           http://code.google.com/p/win-iconv
 Source0:       http://win-iconv.googlecode.com/files/win-iconv-%{version}.tar.bz2
-# rename libiconv.dll -> iconv.dll to match the .def file
-Patch0:        win-iconv-0.0.3-dllname.patch
 BuildArch:     noarch
 
 BuildRequires: mingw32-filesystem >= 95
@@ -76,7 +71,6 @@ Static version of the MinGW Windows Iconv library.
 
 %prep
 %setup -q -n win-iconv-%{version}
-%patch0 -p1 -b .dllname
 
 dos2unix readme.txt
 dos2unix ChangeLog
@@ -115,6 +109,10 @@ rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Fri Sep 21 2012 Kalev Lember <kalevlember@gmail.com> - 0.0.4-1
+- Update to 0.0.4
+- Drop upstreamed dllname patch
+
 * Fri Jul 20 2012 Fedora Release Engineering <rel-eng@lists.fedoraproject.org> - 0.0.3-8
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_18_Mass_Rebuild
 

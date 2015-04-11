@@ -2,7 +2,7 @@
 
 Name:          mingw-win-iconv
 Version:       0.0.6
-Release:       2%{?dist}
+Release:       3%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
@@ -91,12 +91,12 @@ rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
 
 %files -n mingw32-win-iconv
 %doc ChangeLog readme.txt
-%{_mingw32_bindir}/iconv.dll
-%{_mingw32_includedir}/iconv.h
-%{_mingw32_libdir}/libiconv.dll.a
+%{mingw32_bindir}/iconv.dll
+%{mingw32_includedir}/iconv.h
+%{mingw32_libdir}/libiconv.dll.a
 
 %files -n mingw32-win-iconv-static
-%{_mingw32_libdir}/libiconv.a
+%{mingw32_libdir}/libiconv.a
 
 %files -n mingw64-win-iconv
 %doc ChangeLog readme.txt
@@ -109,6 +109,9 @@ rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Sat Apr 11 2015 Erik van Pienbroek <epienbro@fedoraproject.org> - 0.0.6-3
+- Stop using deprecated MinGW packaging macros
+
 * Sat Jun 07 2014 Fedora Release Engineering <rel-eng@lists.fedoraproject.org> - 0.0.6-2
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_21_Mass_Rebuild
 

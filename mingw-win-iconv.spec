@@ -2,7 +2,7 @@
 
 Name:          mingw-win-iconv
 Version:       0.0.6
-Release:       3%{?dist}
+Release:       4%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
@@ -109,6 +109,9 @@ rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Wed Jun 17 2015 Fedora Release Engineering <rel-eng@lists.fedoraproject.org> - 0.0.6-4
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_23_Mass_Rebuild
+
 * Sat Apr 11 2015 Erik van Pienbroek <epienbro@fedoraproject.org> - 0.0.6-3
 - Stop using deprecated MinGW packaging macros
 

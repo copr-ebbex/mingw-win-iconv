@@ -6,7 +6,6 @@ Release:       9%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
-Group:         Development/Libraries
 URL:           http://code.google.com/p/win-iconv
 Source0:       http://win-iconv.googlecode.com/files/win-iconv-%{version}.tar.bz2
 BuildArch:     noarch

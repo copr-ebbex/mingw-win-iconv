@@ -111,7 +111,7 @@ rm -rf %{buildroot}%{mingw64_bindir}/*.exe
 
 
 %changelog
-* Sat Nov 24 2018 Sandro Mani <manisandro@gmail.com> - 0.0.8-1
+* Wed Apr 17 2019 Sandro Mani <manisandro@gmail.com> - 0.0.8-1
 - Update to 0.0.8
 - Update upstream URLs
 

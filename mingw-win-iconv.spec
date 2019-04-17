@@ -1,13 +1,15 @@
-%?mingw_package_header
+%{?mingw_package_header}
 
-Name:          mingw-win-iconv
-Version:       0.0.6
-Release:       10%{?dist}
+%global pkgname win-iconv
+
+Name:          mingw-%{pkgname}
+Version:       0.0.8
+Release:       1%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
-URL:           http://code.google.com/p/win-iconv
-Source0:       http://win-iconv.googlecode.com/files/win-iconv-%{version}.tar.bz2
+URL:           https://github.com/win-iconv/win-iconv
+Source0:       https://github.com/win-iconv/win-iconv/archive/v%{version}/%{pkgname}-%{version}.tar.gz
 BuildArch:     noarch
 
 BuildRequires: mingw32-filesystem >= 95
@@ -28,7 +30,7 @@ BuildRequires: dos2unix
 MinGW Windows Iconv library
 
 
-%?mingw_debug_package
+%{?mingw_debug_package}
 
 
 # Win32
@@ -69,7 +71,7 @@ Static version of the MinGW Windows Iconv library.
 
 
 %prep
-%setup -q -n win-iconv-%{version}
+%autosetup -n %{pkgname}-%{version}
 
 dos2unix readme.txt
 dos2unix ChangeLog
@@ -82,10 +84,11 @@ chmod -x ChangeLog
 
 
 %install
-%mingw_make_install DESTDIR=$RPM_BUILD_ROOT
+%mingw_make_install DESTDIR=%{buildroot}
 
-rm -rf $RPM_BUILD_ROOT%{mingw32_bindir}/*.exe
-rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
+rm -rf %{buildroot}%{mingw32_bindir}/*.exe
+rm -rf %{buildroot}%{mingw64_bindir}/*.exe
+
 
 
 %files -n mingw32-win-iconv
@@ -108,6 +111,10 @@ rm -rf $RPM_BUILD_ROOT%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Sat Nov 24 2018 Sandro Mani <manisandro@gmail.com> - 0.0.8-1
+- Update to 0.0.8
+- Update upstream URLs
+
 * Fri Feb 01 2019 Fedora Release Engineering <releng@fedoraproject.org> - 0.0.6-10
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_30_Mass_Rebuild
 

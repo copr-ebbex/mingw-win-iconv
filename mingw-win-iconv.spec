@@ -4,7 +4,7 @@
 
 Name:          mingw-%{pkgname}
 Version:       0.0.8
-Release:       1%{?dist}
+Release:       2%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
@@ -111,6 +111,9 @@ rm -rf %{buildroot}%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Thu Jul 25 2019 Fedora Release Engineering <releng@fedoraproject.org> - 0.0.8-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_31_Mass_Rebuild
+
 * Wed Apr 17 2019 Sandro Mani <manisandro@gmail.com> - 0.0.8-1
 - Update to 0.0.8
 - Update upstream URLs

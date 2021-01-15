@@ -12,6 +12,7 @@ URL:           https://github.com/win-iconv/win-iconv
 Source0:       https://github.com/win-iconv/win-iconv/archive/v%{version}/%{pkgname}-%{version}.tar.gz
 BuildArch:     noarch
 
+BuildRequires: make
 BuildRequires: mingw32-filesystem >= 95
 BuildRequires: mingw32-gcc
 BuildRequires: mingw32-gcc-c++

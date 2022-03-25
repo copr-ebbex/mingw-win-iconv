@@ -4,7 +4,7 @@
 
 Name:          mingw-%{pkgname}
 Version:       0.0.8
-Release:       7%{?dist}
+Release:       8%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 License:       Public Domain
@@ -112,6 +112,9 @@ rm -rf %{buildroot}%{mingw64_bindir}/*.exe
 
 
 %changelog
+* Fri Mar 25 2022 Sandro Mani <manisandro@gmail.com> - 0.0.8-8
+- Rebuild with mingw-gcc-12
+
 * Thu Jan 20 2022 Fedora Release Engineering <releng@fedoraproject.org> - 0.0.8-7
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_36_Mass_Rebuild
 

@@ -1,0 +1,11 @@
+diff -rupN win-iconv-0.0.9/CMakeLists.txt win-iconv-0.0.9-new/CMakeLists.txt
+--- win-iconv-0.0.9/CMakeLists.txt	2025-04-05 12:31:16.000000000 +0200
++++ win-iconv-0.0.9-new/CMakeLists.txt	2025-04-21 08:03:32.866213383 +0200
+@@ -38,6 +38,7 @@ endif(WIN_ICONV_BUILD_EXECUTABLE)
+ 
+ if(WIN_ICONV_BUILD_STATIC)
+     add_library(libiconv STATIC win_iconv.c iconv.h localcharset.h)
++    set_target_properties(libiconv PROPERTIES OUTPUT_NAME "iconv")
+     install(TARGETS libiconv RUNTIME DESTINATION bin
+                              LIBRARY DESTINATION lib
+                              ARCHIVE DESTINATION lib)

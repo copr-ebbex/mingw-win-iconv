@@ -1,12 +1,17 @@
 # Windows on ARM64, clang/lld based.  Must precede %%mingw_package_header.
 %global mingw_build_ucrtarm64 1
+# win32/win64 build with the clang supplement drivers: the qemu-ga MSI ships
+# iconv.dll from clang/compiler-rt toolchain sysroots, where the GNU runtime
+# DLLs do not exist, so nothing shipped there may import them.
+%global mingw_toolchain_win32 clang
+%global mingw_toolchain_win64 clang
 %{?mingw_package_header}
 
 %global pkgname win-iconv
 
 Name:          mingw-%{pkgname}
 Version:       0.0.10
-Release:       5.1%{?dist}
+Release:       5.2%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 BuildArch:     noarch
@@ -17,11 +22,26 @@ Source0:       https://github.com/win-iconv/win-iconv/archive/v%{version}/%{pkgn
 BuildRequires: make
 BuildRequires: cmake
 
-BuildRequires: mingw32-filesystem
-BuildRequires: mingw32-gcc-c++
+# The win32/win64 clang columns dispatch to the supplement drivers only from
+# 152-1.9 on.  Headers, CRT and binutils must be named; the GCC targets get
+# them through gcc.  compiler-rt and libunwind: the drivers always link
+# -rtlib=compiler-rt -unwindlib=libunwind, and mock installs no weak
+# dependencies.
+BuildRequires: mingw32-filesystem >= 152-1.9
+BuildRequires: mingw32-clang
+BuildRequires: mingw32-binutils
+BuildRequires: mingw32-headers
+BuildRequires: mingw32-crt
+BuildRequires: mingw32-compiler-rt >= 22.1.8
+BuildRequires: mingw32-libunwind >= 22.1.8
 
-BuildRequires: mingw64-filesystem
-BuildRequires: mingw64-gcc-c++
+BuildRequires: mingw64-filesystem >= 152-1.9
+BuildRequires: mingw64-clang
+BuildRequires: mingw64-binutils
+BuildRequires: mingw64-headers
+BuildRequires: mingw64-crt
+BuildRequires: mingw64-compiler-rt >= 22.1.8
+BuildRequires: mingw64-libunwind >= 22.1.8
 
 # No gcc for this target: the toolchain is clang, lld and the llvm-* tools.
 # Headers and CRT must be named; the other targets get them through gcc.
@@ -35,10 +55,10 @@ BuildRequires: ucrtarm64-crt
 # Recommends chain, and mock installs no weak dependencies.
 BuildRequires: ucrtarm64-compiler-rt >= 22.1.8
 BuildRequires: ucrtarm64-libunwind >= 22.1.8
-# win-iconv is pure C, but project(win_iconv) has no LANGUAGES list, so cmake
-# enables CXX and needs a C++ compiler that links; clang++ always passes
-# -stdlib=libc++, which is only a Recommends of ucrtarm64-clang.
-BuildRequires: ucrtarm64-libcxx >= 22.1.8
+# win-iconv is pure C; %%prep restricts project() to LANGUAGES C, so cmake
+# configures no C++ compiler.  Without that, the clang targets would need a
+# libc++ (only packaged for ucrtarm64), as clang++ always passes
+# -stdlib=libc++.
 
 
 %description
@@ -93,7 +113,14 @@ Static version of the MinGW Windows Iconv library.
 
 %prep
 %autosetup -p1 -n %{pkgname}-%{version}
-sed -i 's|\r||' readme.txt ChangeLog
+# CMakeLists.txt joins the CRLF strip: the project() sed below anchors on
+# the line end and would silently miss the trailing carriage return.
+sed -i 's|\r||' readme.txt ChangeLog CMakeLists.txt
+# win-iconv is pure C, but project() without a LANGUAGES list makes cmake
+# configure a C++ compiler too; the clang targets have no libc++ to satisfy
+# clang++'s -stdlib=libc++.  Restrict to C, and assert the sed took.
+sed -i 's/^project(win_iconv)$/project(win_iconv C)/' CMakeLists.txt
+grep -q '^project(win_iconv C)$' CMakeLists.txt
 
 
 %build
@@ -229,6 +256,50 @@ if echo "$imports" | grep -qi 'iconv\.dll'; then
     exit 1
 fi
 
+# 5b. The win32/win64 DLLs are now linked with the clang supplement drivers,
+#     and the qemu-ga MSI ships iconv.dll from sysroots where the GNU runtime
+#     DLLs do not exist: no libgcc, libssp or libunwind import may appear.
+#     The same consumer links through the same drivers.
+for t in i686-w64-mingw32 x86_64-w64-mingw32 ; do
+  case $t in
+    i686-*)
+      wbin_rel=%{mingw32_bindir}
+      wlibdir=%{buildroot}%{mingw32_libdir}
+      wincdir=%{buildroot}%{mingw32_includedir}
+      peformat=pei-i386
+      ;;
+    x86_64-*)
+      wbin_rel=%{mingw64_bindir}
+      wlibdir=%{buildroot}%{mingw64_libdir}
+      wincdir=%{buildroot}%{mingw64_includedir}
+      peformat=pei-x86-64
+      ;;
+  esac
+  wbindir=%{buildroot}$wbin_rel
+
+  $t-objdump -f $wbindir/iconv.dll | grep -q "file format $peformat"
+  $t-objdump -h $wbindir/iconv.dll | grep -q '\.gnu_debuglink'
+  test -f %{buildroot}%{_prefix}/lib/debug$wbin_rel/iconv.dll.debug
+  imports=$($t-objdump -p $wbindir/iconv.dll | grep 'DLL Name' || :)
+  echo "$t iconv.dll imports: $imports"
+  if echo "$imports" | grep -qiE 'libgcc|libssp|libunwind'; then
+    echo "ERROR: $t iconv.dll imports a GNU runtime or unwinder DLL" >&2
+    exit 1
+  fi
+
+  $t-clang -isystem $wincdir $armcheck/t.c -L$wlibdir -liconv -o $armcheck/t-$t.exe
+  $t-objdump -f $armcheck/t-$t.exe | grep -q "file format $peformat"
+  $t-objdump -p $armcheck/t-$t.exe | grep -i 'iconv.dll'
+
+  $t-clang -isystem $wincdir $armcheck/t.c -L$wlibdir \
+      -Wl,-Bstatic -liconv -Wl,-Bdynamic -o $armcheck/t-static-$t.exe
+  imports=$($t-objdump -p $armcheck/t-static-$t.exe)
+  if echo "$imports" | grep -qi 'iconv\.dll'; then
+    echo "ERROR: the $t static link imports iconv.dll" >&2
+    exit 1
+  fi
+done
+
 rm -rf "$armcheck"
 
 
@@ -261,6 +332,16 @@ rm -rf "$armcheck"
 
 
 %changelog
+* Mon Aug 24 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.0.10-5.2
+- Build the win32 and win64 targets with the clang supplement drivers:
+  the qemu-ga MSI ships iconv.dll from clang/compiler-rt toolchain
+  sysroots, where the GNU runtime DLLs do not exist
+- Restrict project() to LANGUAGES C: cmake no longer configures a C++
+  compiler, so the clang targets need no libc++ and the ucrtarm64-libcxx
+  build dependency goes away
+- New checks assert the x86 DLLs import no libgcc, libssp or libunwind,
+  and link an iconv consumer through the same drivers
+
 * Thu Aug 06 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.0.10-5.1
 - Add win-iconv for the Windows on ARM64 target
 

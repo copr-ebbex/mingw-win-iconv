@@ -1,12 +1,14 @@
 %global mingw_build_ucrt64 1
 
+# Windows on ARM64, clang/lld based.  Must precede %%mingw_package_header.
+%global mingw_build_ucrtarm64 1
 %{?mingw_package_header}
 
 %global pkgname win-iconv
 
 Name:          mingw-%{pkgname}
 Version:       0.0.11
-Release:       2%{?dist}
+Release:       2.1%{?dist}
 Summary:       Iconv implementation using Win32 API
 
 BuildArch:     noarch
@@ -25,6 +27,23 @@ BuildRequires: mingw64-gcc-c++
 
 BuildRequires: ucrt64-filesystem
 BuildRequires: ucrt64-gcc-c++
+
+# No gcc for this target: the toolchain is clang, lld and the llvm-* tools.
+# Headers and CRT must be named; the other targets get them through gcc.
+BuildRequires: ucrtarm64-filesystem >= 152
+BuildRequires: ucrtarm64-clang
+BuildRequires: ucrtarm64-llvm-tools
+BuildRequires: ucrtarm64-headers
+BuildRequires: ucrtarm64-crt
+# The drivers always link -rtlib=compiler-rt (__chkstk lives there) and
+# -unwindlib=libunwind; libunwind only arrives through ucrtarm64-clang's
+# Recommends chain, and mock installs no weak dependencies.
+BuildRequires: ucrtarm64-compiler-rt >= 22.1.8
+BuildRequires: ucrtarm64-libunwind >= 22.1.8
+# win-iconv is pure C, but project(win_iconv) has no LANGUAGES list, so cmake
+# enables CXX and needs a C++ compiler that links; clang++ always passes
+# -stdlib=libc++, which is only a Recommends of ucrtarm64-clang.
+BuildRequires: ucrtarm64-libcxx >= 22.1.8
 
 
 %description
@@ -76,6 +95,20 @@ Requires:      ucrt64-win-iconv = %{version}-%{release}
 %description -n ucrt64-win-iconv-static
 Static version of the Ucrt Windows Iconv library.
 
+# Windows on ARM64
+%package -n ucrtarm64-win-iconv
+Summary:       MinGW Windows Iconv library
+
+%description -n ucrtarm64-win-iconv
+MinGW Windows Iconv library
+
+%package -n ucrtarm64-win-iconv-static
+Summary:       Static version of the MinGW Windows Iconv library
+Requires:      ucrtarm64-win-iconv = %{version}-%{release}
+
+%description -n ucrtarm64-win-iconv-static
+Static version of the MinGW Windows Iconv library.
+
 
 %prep
 %autosetup -p1 -n %{pkgname}-%{version}
@@ -93,11 +126,131 @@ sed -i 's|\r||' readme.txt ChangeLog
 rm %{buildroot}/%{mingw32_bindir}/win_iconv.exe
 rm %{buildroot}/%{mingw64_bindir}/win_iconv.exe
 rm %{buildroot}/%{ucrt64_bindir}/win_iconv.exe
+rm %{buildroot}/%{ucrtarm64_bindir}/win_iconv.exe
 
 # Fix file conflict with mingw-libcharset
 rm -f %{buildroot}%{mingw32_includedir}/localcharset.h
 rm -f %{buildroot}%{mingw64_includedir}/localcharset.h
 rm -f %{buildroot}%{ucrt64_includedir}/localcharset.h
+rm -f %{buildroot}%{ucrtarm64_includedir}/localcharset.h
+
+
+%check
+# Verify the ucrtarm64 output with the llvm-* tools only: GNU nm/ar/objdump
+# silently mis-read AArch64 PE/COFF.  %%check runs after the BRP passes.
+
+# 1. iconv.dll really is a Windows ARM64 PE, stripped, with its debuginfo
+#    split out; if %%mingw_debug_package went missing it would ship unstripped.
+%{ucrtarm64_objdump} -f %{buildroot}%{ucrtarm64_bindir}/iconv.dll
+%{ucrtarm64_objdump} -f %{buildroot}%{ucrtarm64_bindir}/iconv.dll \
+    | grep -q 'file format coff-arm64'
+%{ucrtarm64_objdump} -h %{buildroot}%{ucrtarm64_bindir}/iconv.dll \
+    | grep -q '\.gnu_debuglink'
+test -f %{buildroot}%{_prefix}/lib/debug%{ucrtarm64_bindir}/iconv.dll.debug
+
+# 2. Every shipped archive still carries its ar symbol index.  win-iconv
+#    exports the POSIX spellings; the libiconv_* names are aliases that only
+#    exist in the DLL export table (plain #defines in iconv.h), so iconv_open
+#    is what has to be indexed.
+for a in %{buildroot}%{ucrtarm64_libdir}/libiconv.a \
+         %{buildroot}%{ucrtarm64_libdir}/libiconv.dll.a ; do
+    magic=$(od -A n -t x1 -N 10 "$a" | tr -d ' \n')
+    echo "archive $a: header $magic"
+    test "$magic" = "213c617263683e0a2f20"
+    %{ucrtarm64_nm} --print-armap "$a" \
+        | awk '$1 == "iconv_open" && $2 == "in" { found = 1 } END { exit !found }'
+done
+
+# 3. The members of both archives are ARM64 COFF as well, and nothing else
+#    leaked in from the host or from one of the other two targets.
+for a in %{buildroot}%{ucrtarm64_libdir}/libiconv.a \
+         %{buildroot}%{ucrtarm64_libdir}/libiconv.dll.a ; do
+    %{ucrtarm64_objdump} -f "$a" | grep -q 'file format coff-arm64'
+    ! %{ucrtarm64_objdump} -f "$a" | grep -E 'file format (coff-i386|coff-x86-64|elf)'
+done
+
+# 4. win_iconv.c carries no __declspec(dllexport): iconv-g.def is the only
+#    thing that makes the DLL export anything at all, and it also supplies the
+#    libiconv_* aliases that GNU libiconv consumers resolve against.  If lld
+#    ignored the .def the link would still succeed -- mingw auto-export would
+#    publish the POSIX names and silently drop every alias.  Read the export
+#    table proper (the "<ordinal> <rva> <name>" rows below "Export Table:"),
+#    not the whole -p dump, so an identically named import cannot stand in for
+#    a missing export.
+# Scratch outside the source tree, like the link test below.
+exports=%{_builddir}/ucrtarm64-win-iconv-exports.txt
+%{ucrtarm64_objdump} -p %{buildroot}%{ucrtarm64_bindir}/iconv.dll
+%{ucrtarm64_objdump} -p %{buildroot}%{ucrtarm64_bindir}/iconv.dll \
+    | awk '/^Export Table:/ { in_exports = 1; next }
+           in_exports && $1 ~ /^[0-9]+$/ && $2 ~ /^0x/ { print $3 }' \
+    > "$exports"
+cat "$exports"
+for sym in iconv iconv_open iconv_close iconvctl \
+           libiconv libiconv_open libiconv_close libiconvctl ; do
+    grep -qx "$sym" "$exports"
+done
+# ... and locale_charset stays out: DISABLE_LOCALE_CHARSET=ON comments it out
+# of the .def, which is what keeps localcharset.h/locale_charset from
+# conflicting with mingw-libcharset.
+! grep -qx locale_charset "$exports"
+rm -f "$exports"
+
+# 5. Link test: an iconv consumer has to compile and link against exactly what
+#    is about to be packaged, both against the import library and statically.
+#    Only the link and the resulting file format/imports can be checked here.
+armcheck=%{_builddir}/ucrtarm64-win-iconv-check
+rm -rf $armcheck
+mkdir -p $armcheck
+cat > $armcheck/t.c <<'EOF'
+#include <stdio.h>
+#include <string.h>
+#include <iconv.h>
+
+int main (void)
+{
+  static const char utf16le[] = { 'h', 0, 'i', 0 };
+  const char *inp = utf16le;
+  size_t inleft = sizeof utf16le;
+  char out[16];
+  char *outp = out;
+  size_t outleft = sizeof out - 1;
+  iconv_t cd;
+
+  cd = iconv_open ("UTF-8", "UTF-16LE");
+  if (cd == (iconv_t) -1)
+    return 1;
+  if (iconv (cd, &inp, &inleft, &outp, &outleft) == (size_t) -1)
+    return 1;
+  if (iconv_close (cd) != 0)
+    return 1;
+  *outp = '\0';
+  printf ("%%s\n", out);
+  return strcmp (out, "hi") == 0 ? 0 : 1;
+}
+EOF
+
+# Shared: -liconv resolves to libiconv.dll.a -> iconv.dll.
+%{ucrtarm64_cc} -isystem %{buildroot}%{ucrtarm64_includedir} $armcheck/t.c \
+    -L%{buildroot}%{ucrtarm64_libdir} -liconv -o $armcheck/t.exe
+%{ucrtarm64_objdump} -f $armcheck/t.exe
+%{ucrtarm64_objdump} -f $armcheck/t.exe | grep -q 'file format coff-arm64'
+%{ucrtarm64_objdump} -p $armcheck/t.exe | grep -i 'iconv.dll'
+
+# Static: the same program against ucrtarm64-win-iconv-static, which must not
+# end up importing the DLL.  Capture the imports first: under "!" a crashed
+# objdump would count as "pattern absent" and pass.
+%{ucrtarm64_cc} -isystem %{buildroot}%{ucrtarm64_includedir} $armcheck/t.c \
+    -L%{buildroot}%{ucrtarm64_libdir} -Wl,-Bstatic -liconv -Wl,-Bdynamic \
+    -o $armcheck/t-static.exe
+%{ucrtarm64_objdump} -f $armcheck/t-static.exe
+%{ucrtarm64_objdump} -f $armcheck/t-static.exe | grep -q 'file format coff-arm64'
+imports=$(%{ucrtarm64_objdump} -p $armcheck/t-static.exe)
+if echo "$imports" | grep -qi 'iconv\.dll'; then
+    echo "ERROR: the static link imports iconv.dll" >&2
+    exit 1
+fi
+
+rm -rf "$armcheck"
 
 
 %files -n mingw32-win-iconv
@@ -128,7 +281,20 @@ rm -f %{buildroot}%{ucrt64_includedir}/localcharset.h
 %{ucrt64_libdir}/libiconv.a
 
 
+%files -n ucrtarm64-win-iconv
+%doc ChangeLog readme.txt
+%{ucrtarm64_bindir}/iconv.dll
+%{ucrtarm64_includedir}/iconv.h
+%{ucrtarm64_libdir}/libiconv.dll.a
+
+%files -n ucrtarm64-win-iconv-static
+%{ucrtarm64_libdir}/libiconv.a
+
+
 %changelog
+* Fri Dec 18 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.0.11-2.1
+- Add win-iconv for the Windows on ARM64 target
+
 * Thu Dec 17 2026 Daniel P. Berrangé <berrange@redhat.com> - 0.0.11-2
 - Enable ucrt64 package build
 
